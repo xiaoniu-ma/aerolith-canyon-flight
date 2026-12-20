@@ -301,6 +301,54 @@ function drawCanyon(ctx, world, pal, proj) {
   }
 }
 
+// The landing strip, drawn in perspective once stage 3 begins: a lit
+// runway on the canyon floor with threshold bars and edge lights.
+function drawLandingStrip(ctx, world, proj) {
+  if (world.stage !== 'landing' || world.landingAt == null) return;
+  const z0 = world.landingAt - world.distance;
+  if (z0 < -40 || z0 > 1400) return;
+  const c = world.bend(world.landingAt);
+  const corner = (dx, z) => proj.project(c + dx, 0.02, Math.max(z, 1));
+  const nearL = corner(-0.38, z0), nearR = corner(0.38, z0);
+  const farL = corner(-0.38, z0 + 220), farR = corner(0.38, z0 + 220);
+  ctx.save();
+  ctx.fillStyle = 'rgba(18,22,38,0.92)';
+  ctx.beginPath();
+  ctx.moveTo(nearL.x, nearL.y); ctx.lineTo(nearR.x, nearR.y);
+  ctx.lineTo(farR.x, farR.y); ctx.lineTo(farL.x, farL.y);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#ffe27a';
+  ctx.lineWidth = Math.max(1.5, nearL.s * 3);
+  ctx.beginPath();
+  ctx.moveTo(nearL.x, nearL.y); ctx.lineTo(farL.x, farL.y);
+  ctx.moveTo(nearR.x, nearR.y); ctx.lineTo(farR.x, farR.y);
+  ctx.stroke();
+  // Threshold bars and centreline dashes.
+  ctx.fillStyle = '#fff';
+  for (let i = -2; i <= 2; i++) {
+    const a = corner(i * 0.13 - 0.035, z0 + 6);
+    const b = corner(i * 0.13 + 0.035, z0 + 26);
+    ctx.fillRect(a.x, b.y, Math.max(2, b.x - a.x), Math.max(2, a.y - b.y));
+  }
+  for (let z = z0 + 44; z < z0 + 210; z += 34) {
+    const a = corner(-0.025, z);
+    const b = corner(0.025, z + 16);
+    ctx.fillRect(a.x, b.y, Math.max(2, b.x - a.x), Math.max(2, a.y - b.y));
+  }
+  // Edge lights, blinking in sequence toward the threshold.
+  for (let z = z0; z <= z0 + 220; z += 36) {
+    const on = Math.sin(world.time * 6 - z * 0.05) > 0;
+    ctx.fillStyle = on ? '#54f0ff' : 'rgba(84,240,255,0.35)';
+    for (const dx of [-0.44, 0.44]) {
+      const pt = corner(dx, z);
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, Math.max(1.6, pt.s * 4), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function drawRing(ctx, world, proj, ring) {
   const c = proj.project(ring.x, ring.y, ring.z);
   const radius = ring.r * c.s * W * 0.27;
@@ -718,7 +766,7 @@ function label(ctx, text, x, y, colour = 'rgba(160,220,255,0.85)') {
   ctx.fillText(text, x, y);
 }
 
-function drawHud(ctx, world, best) {
+function drawHud(ctx, world, best, screen) {
   const p = world.plane;
 
   // Score block, top left.
@@ -789,14 +837,15 @@ function drawHud(ctx, world, best) {
     if (unit) label(ctx, unit, x + 58, 82, 'rgba(160,220,255,0.6)');
   });
 
-  // Mission objective banner, top centre under the compass.
+  // Mission objective banner, top centre under the compass (play only).
+  if (screen === SCREEN_PLAY || screen === SCREEN_PAUSE) {
   panel(ctx, W / 2 - 280, 82, 560, 34, 10);
   ctx.fillStyle = '#ffe27a';
   ctx.font = `800 16px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.fillText(world.objective(), W / 2, 105);
   ctx.textAlign = 'left';
-  const tutorial = world.tutorial();
+  const tutorial = screen === SCREEN_PLAY ? world.tutorial() : '';
   if (tutorial) {
     panel(ctx, W / 2 - 300, H - 64, 600, 40, 10);
     ctx.fillStyle = '#fff';
@@ -804,6 +853,7 @@ function drawHud(ctx, world, best) {
     ctx.textAlign = 'center';
     ctx.fillText(tutorial, W / 2, H - 38);
     ctx.textAlign = 'left';
+  }
   }
 
   // Hull, boost and fuel meters, bottom left.
@@ -1089,6 +1139,7 @@ export function draw(ctx, world, view) {
   drawRange(ctx, world, pal, proj.horizon + 26, 190, 'rgba(74,42,96,0.75)', false, 26, 111);
   drawRange(ctx, world, pal, proj.horizon + 44, 130, 'rgba(52,30,74,0.9)', false, 48, 222);
   drawCanyon(ctx, world, pal, proj);
+  drawLandingStrip(ctx, world, proj);
 
   // World objects far to near so nearer ones overlap correctly.
   const objects = [
@@ -1121,7 +1172,7 @@ export function draw(ctx, world, view) {
     ctx.fillRect(0, 0, W, H);
   }
 
-  drawHud(ctx, world, view.best);
+  drawHud(ctx, world, view.best, view.screen);
   if (view.screen === SCREEN_TITLE) drawTitle(ctx, world, view.best);
   else if (view.screen === SCREEN_PAUSE) drawPause(ctx);
   else if (view.screen === SCREEN_OVER) drawGameOver(ctx, world, view.best, view.isBest);
