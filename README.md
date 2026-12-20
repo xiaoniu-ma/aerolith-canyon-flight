@@ -39,6 +39,8 @@ It copies `game/` and `screenshots/` to the output directory and writes
 | ← → ↑ ↓ / WASD | steer |
 | Mouse / touch drag | steer |
 | E / Q | throttle up / down (speed vs fuel) |
+| Two-finger swipe ↑ / ↓ | throttle up / down (touch) |
+| Double-tap | barrel roll (touch) |
 | Shift | boost (burns boost and fuel, rings refill both) |
 | Space | barrel roll — brief invulnerability, costs boost |
 | P / Esc | pause |

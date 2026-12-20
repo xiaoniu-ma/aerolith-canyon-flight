@@ -36,6 +36,7 @@ export const CONTROLS_TEXT = [
   ['← → ↑ ↓ / WASD', 'steer'],
   ['MOUSE / DRAG', 'steer'],
   ['E / Q', 'throttle up/down'],
+  ['2-FINGER SWIPE', 'throttle (touch)'],
   ['SHIFT', 'boost'],
   ['SPACE', 'barrel roll'],
   ['P / ESC', 'pause'],
