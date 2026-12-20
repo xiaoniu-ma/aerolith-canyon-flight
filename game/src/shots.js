@@ -81,6 +81,7 @@ export function stageShot(name, world) {
     world.nextStarAt = world.distance + 90;
     world.rings = []; world.obstacles = []; world.stars = [];
     world.populate();
+    world.stage = 'rescue'; world.rescued = 4;
     world.score = 12840;
     world.combo = 6;
     flyUntilRing(world, 128, { boost: true });
@@ -88,6 +89,7 @@ export function stageShot(name, world) {
   }
   if (name === 'end') {
     fly(world, 58);
+    world.stage = 'done'; world.won = true; world.rescued = world.rescueGoal; world.hull = 68;
     world.hull = 0;
     world.shake = 0.35;
     world.flash = 0.4;

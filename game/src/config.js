@@ -34,7 +34,8 @@ export const PHASE_CYCLE = 10400; // metres for a full day cycle
 
 export const CONTROLS_TEXT = [
   ['← → ↑ ↓ / WASD', 'steer'],
-  ['MOUSE', 'steer toward pointer'],
+  ['MOUSE / DRAG', 'steer'],
+  ['E / Q', 'throttle up/down'],
   ['SHIFT', 'boost'],
   ['SPACE', 'barrel roll'],
   ['P / ESC', 'pause'],

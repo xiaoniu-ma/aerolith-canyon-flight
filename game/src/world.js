@@ -13,6 +13,7 @@ export const EVENT_HIT = 4;
 export const EVENT_STAR = 8;
 export const EVENT_OVER = 16;
 export const EVENT_NEAR = 32;
+export const EVENT_WIN = 64;
 
 export class World {
   constructor(seed = 1) {
@@ -35,6 +36,15 @@ export class World {
     this.ringsMissed = 0;
     this.hull = 100;
     this.boost = 100;
+    this.fuel = 100;
+    this.throttle = 2; // 0 idle, 1 low, 2 cruise, 3 full
+    this.throttleTimer = 0;
+    this.stage = 'takeoff'; // takeoff -> rescue -> landing -> done
+    this.rescued = 0;
+    this.rescueGoal = 6;
+    this.landingAt = null;
+    this.won = false;
+    this.overReason = '';
     this.shake = 0;
     this.flash = 0;
     this.message = '';
@@ -148,13 +158,22 @@ export class World {
     this.shake = Math.max(0, this.shake - dt * 1.8);
     this.flash = Math.max(0, this.flash - dt * 2.4);
 
-    // Speed: boost burns the meter, rings refill it.
-    const wantBoost = input.boost && this.boost > 1;
+    // Throttle (E/Q) trades speed against fuel; boost burns both meters.
+    this.throttleTimer -= dt;
+    if (input.throttle && this.throttleTimer <= 0) {
+      this.throttle = clamp(this.throttle + input.throttle, 0, 3);
+      this.throttleTimer = 0.28;
+      this.say(['THROTTLE IDLE','THROTTLE LOW','THROTTLE CRUISE','THROTTLE FULL'][this.throttle]);
+    }
+    const wantBoost = input.boost && this.boost > 1 && this.fuel > 0;
     if (wantBoost) this.boost = Math.max(0, this.boost - dt * 26);
     else this.boost = Math.min(100, this.boost + dt * 7);
-    const targetSpeed = wantBoost ? FLIGHT.boostSpeed
+    this.fuel = Math.max(0, this.fuel - dt * (0.35 + this.throttle * 0.32 + (wantBoost ? 2.4 : 0)));
+    const throttleSpeed = [24, 36, FLIGHT.baseSpeed, 62][this.throttle];
+    const targetSpeed = this.fuel <= 0 ? 17
+      : wantBoost ? FLIGHT.boostSpeed
       : input.brake ? FLIGHT.brakeSpeed
-      : FLIGHT.baseSpeed + this.difficulty() * 14;
+      : throttleSpeed + this.difficulty() * 8;
     p.speed += (targetSpeed - p.speed) * Math.min(1, dt * 1.6);
 
     // Steering with inertia; bank and pitch follow the stick for the view.
@@ -222,6 +241,7 @@ export class World {
           const gained = Math.round((perfect ? SCORE.perfectRing : SCORE.ring) * mult);
           this.score += gained;
           this.boost = Math.min(100, this.boost + 22);
+          this.fuel = Math.min(100, this.fuel + 3);
           this.hull = Math.min(100, this.hull + (perfect ? 4 : 1.5));
           this.say(perfect ? `PERFECT +${gained}` : `RING +${gained}`);
           this.burst(p.x, p.y, perfect ? '#ffe27a' : '#54f0ff', perfect ? 42 : 26, 1.2);
@@ -266,7 +286,11 @@ export class World {
         star.taken = true;
         this.score += SCORE.star;
         this.boost = Math.min(100, this.boost + 14);
-        this.say(`STAR +${SCORE.star}`);
+        this.fuel = Math.min(100, this.fuel + 6);
+        if (this.stage === 'rescue') {
+          this.rescued++;
+          this.say(`POD RESCUED ${this.rescued}/${this.rescueGoal} +${SCORE.star}`);
+        } else this.say(`SUPPLY POD +${SCORE.star}`);
         this.burst(p.x, p.y, '#ffd98a', 18, 0.8);
         events |= EVENT_STAR;
       }
@@ -281,8 +305,57 @@ export class World {
     }
     this.particles = this.particles.filter((pt) => pt.life > 0);
 
-    if (this.hull <= 0) events |= EVENT_OVER;
+    // Mission stages: takeoff, rescue pods, then land on the strip.
+    if (this.stage === 'takeoff' && this.distance > 520) {
+      this.stage = 'rescue';
+      this.say(`RESCUE ${this.rescueGoal} SUPPLY PODS`);
+    } else if (this.stage === 'rescue' && this.rescued >= this.rescueGoal) {
+      this.stage = 'landing';
+      this.landingAt = this.distance + 1150;
+      this.say('PODS SECURE — LAND ON THE STRIP');
+    } else if (this.stage === 'landing' && this.distance >= this.landingAt) {
+      const centre = this.bend(this.distance);
+      if (Math.abs(p.x - centre) < 0.38 && p.y < 0.45 && p.speed < 54) {
+        this.stage = 'done';
+        this.won = true;
+        const bonus = Math.round(3000 + this.hull * 20 + this.fuel * 15);
+        this.score += bonus;
+        this.say(`TOUCHDOWN +${bonus}`);
+        this.burst(p.x, p.y, '#ffe27a', 60, 1.5);
+        events |= EVENT_WIN;
+      } else {
+        this.landingAt = this.distance + 950;
+        this.fuel = Math.max(0, this.fuel - 8);
+        this.say('MISSED STRIP — GO AROUND');
+      }
+    }
+    if (this.fuel <= 0 && !this.won) {
+      this.hull = Math.max(0, this.hull - dt * 5);
+      if (!this.overReason) { this.overReason = 'OUT OF FUEL'; this.say('OUT OF FUEL'); }
+    }
+    if (this.hull <= 0) {
+      if (!this.overReason) this.overReason = 'AIRCRAFT DOWN';
+      events |= EVENT_OVER;
+    }
     return events;
+  }
+
+  objective() {
+    if (this.stage === 'takeoff') return 'STAGE 1 · TAKEOFF — CLIMB THROUGH THE RINGS';
+    if (this.stage === 'rescue') return `STAGE 2 · RESCUE PODS ${this.rescued}/${this.rescueGoal}`;
+    if (this.stage === 'landing') {
+      const left = Math.max(0, Math.round(this.landingAt - this.distance));
+      return `STAGE 3 · LANDING STRIP ${left}M — CENTRE, LOW, SLOW`;
+    }
+    return 'MISSION COMPLETE';
+  }
+
+  tutorial() {
+    if (this.time < 4) return 'WASD / ARROWS / DRAG TO STEER';
+    if (this.time < 8) return 'GOLD RING IS NEXT — FOLLOW THE ARROW';
+    if (this.time < 12) return 'E/Q THROTTLE · SHIFT BOOST BURNS FUEL';
+    if (this.time < 15) return 'RESCUE 6 PODS, THEN LAND ON THE STRIP';
+    return '';
   }
 
   nextRing() {

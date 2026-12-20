@@ -789,10 +789,28 @@ function drawHud(ctx, world, best) {
     if (unit) label(ctx, unit, x + 58, 82, 'rgba(160,220,255,0.6)');
   });
 
-  // Hull and boost meters, bottom left.
-  panel(ctx, 22, H - 104, 268, 84);
-  label(ctx, 'HULL', 40, H - 78);
-  label(ctx, 'BOOST', 40, H - 44);
+  // Mission objective banner, top centre under the compass.
+  panel(ctx, W / 2 - 280, 82, 560, 34, 10);
+  ctx.fillStyle = '#ffe27a';
+  ctx.font = `800 16px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(world.objective(), W / 2, 105);
+  ctx.textAlign = 'left';
+  const tutorial = world.tutorial();
+  if (tutorial) {
+    panel(ctx, W / 2 - 300, H - 64, 600, 40, 10);
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 19px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(tutorial, W / 2, H - 38);
+    ctx.textAlign = 'left';
+  }
+
+  // Hull, boost and fuel meters, bottom left.
+  panel(ctx, 22, H - 138, 268, 118);
+  label(ctx, 'HULL', 40, H - 112);
+  label(ctx, 'BOOST', 40, H - 78);
+  label(ctx, 'FUEL', 40, H - 44);
   const meter = (x, y, w, frac, colour) => {
     ctx.fillStyle = 'rgba(255,255,255,0.13)';
     ctx.beginPath(); ctx.roundRect(x, y, w, 13, 6); ctx.fill();
@@ -804,9 +822,19 @@ function drawHud(ctx, world, best) {
     ctx.beginPath(); ctx.roundRect(x, y, Math.max(0, w * clamp(frac, 0, 1)), 13, 6); ctx.fill();
     ctx.restore();
   };
-  meter(96, H - 90, 176, world.hull / 100,
+  meter(96, H - 124, 176, world.hull / 100,
     world.hull > 45 ? '#50ffaa' : world.hull > 22 ? '#ffd94d' : '#ff4d5e');
-  meter(96, H - 56, 176, world.boost / 100, '#54c8ff');
+  meter(96, H - 90, 176, world.boost / 100, '#54c8ff');
+  meter(96, H - 56, 176, world.fuel / 100,
+    world.fuel > 35 ? '#ffb347' : '#ff4d5e');
+  label(ctx, ['IDLE','LOW','CRUISE','FULL'][world.throttle], 96, H - 28, 'rgba(255,217,77,0.9)');
+  if (world.fuel <= 25 && world.fuel > 0 && Math.sin(world.time * 7) > 0) {
+    ctx.fillStyle = '#ffb347';
+    ctx.font = `800 15px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('⚠ LOW FUEL — EASE THE THROTTLE (Q)', W / 2, 136);
+    ctx.textAlign = 'left';
+  }
   if (world.hull <= 25 && Math.sin(world.time * 7) > 0) {
     ctx.fillStyle = '#ff4d5e';
     ctx.font = `800 15px ${FONT}`;
@@ -929,7 +957,7 @@ function drawHud(ctx, world, best) {
     ctx.textAlign = 'left';
   }
 
-  label(ctx, `${(world.distance / 1000).toFixed(2)} KM`, 40, H - 128, 'rgba(255,255,255,0.75)');
+  label(ctx, `${(world.distance / 1000).toFixed(2)} KM`, 40, H - 152, 'rgba(255,255,255,0.75)');
 }
 
 function drawTitle(ctx, world, best) {
@@ -952,15 +980,15 @@ function drawTitle(ctx, world, best) {
   ctx.fillText('C A N Y O N   F L I G H T', W / 2, 262);
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.font = `500 19px ${FONT}`;
-  ctx.fillText('Thread the rings. Dodge the spires and sentry drones. Outrun the dark.', W / 2, 300);
+  ctx.fillText('Take off. Rescue six supply pods. Land on the strip.', W / 2, 300);
 
   // Controls card.
-  panel(ctx, W / 2 - 330, 448, 660, 128, 16);
+  panel(ctx, W / 2 - 330, 420, 660, 176, 16);
   CONTROLS_TEXT.forEach(([key, action], i) => {
     const col = i % 4;
     const row = Math.floor(i / 4);
     const x = W / 2 - 300 + col * 162;
-    const y = 486 + row * 52;
+    const y = 458 + row * 52;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffd94d';
     ctx.font = `800 16px ${MONO}`;
@@ -1006,11 +1034,11 @@ function drawGameOver(ctx, world, best, isBest) {
   ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center';
   ctx.save();
-  ctx.shadowColor = 'rgba(255,77,94,0.8)';
+  ctx.shadowColor = world.won ? 'rgba(255,217,77,0.85)' : 'rgba(255,77,94,0.8)';
   ctx.shadowBlur = 28;
-  ctx.fillStyle = '#ff8a7a';
-  ctx.font = `900 84px ${FONT}`;
-  ctx.fillText('AIRCRAFT DOWN', W / 2, 196);
+  ctx.fillStyle = world.won ? '#ffe27a' : '#ff8a7a';
+  ctx.font = `900 ${world.won ? 72 : 84}px ${FONT}`;
+  ctx.fillText(world.won ? 'MISSION COMPLETE' : (world.overReason || 'AIRCRAFT DOWN'), W / 2, 196);
   ctx.restore();
   ctx.fillStyle = '#fff';
   ctx.font = `800 46px ${FONT}`;
@@ -1022,7 +1050,7 @@ function drawGameOver(ctx, world, best, isBest) {
   panel(ctx, W / 2 - 330, 344, 660, 150, 16);
   const stats = [
     ['DISTANCE', `${(world.distance / 1000).toFixed(2)} km`],
-    ['RINGS', `${world.ringsHit} / ${world.ringsHit + world.ringsMissed}`],
+    ['PODS', `${world.rescued} / ${world.rescueGoal}`],
     ['BEST COMBO', `x${world.bestCombo}`],
     ['TIME', `${Math.floor(world.time / 60)}:${String(Math.floor(world.time % 60)).padStart(2, '0')}`],
   ];

@@ -6,6 +6,7 @@ export class Input {
   constructor(canvas, actions) {
     this.keys = new Set();
     this.pointer = null;
+    this.drag = null;
     this.actions = actions;
     window.addEventListener('keydown', (event) => {
       const key = event.key.toLowerCase();
@@ -31,7 +32,20 @@ export class Input {
         y: ((event.clientY - rect.top) / rect.height) * 2 - 1,
       };
     });
-    canvas.addEventListener('pointerdown', () => actions.confirm());
+    canvas.addEventListener('pointerdown', (event) => {
+      actions.confirm();
+      this.drag = { x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      if (this.drag) {
+        this.drag.dx = clamp((event.clientX - this.drag.x) / 90, -1, 1);
+        this.drag.dy = clamp(-(event.clientY - this.drag.y) / 90, -1, 1);
+      }
+    });
+    const endDrag = () => { this.drag = null; };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.style.touchAction = 'none';
     canvas.addEventListener('pointerleave', () => { this.pointer = null; });
   }
 
@@ -44,7 +58,11 @@ export class Input {
     if (k.has('arrowright') || k.has('d')) steerX += 1;
     if (k.has('arrowup') || k.has('w')) steerY += 1;
     if (k.has('arrowdown') || k.has('s')) steerY -= 1;
-    if (steerX === 0 && steerY === 0 && this.pointer) {
+    if (steerX === 0 && steerY === 0 && this.drag &&
+        (Math.abs(this.drag.dx) > 0.08 || Math.abs(this.drag.dy) > 0.08)) {
+      steerX = this.drag.dx;
+      steerY = this.drag.dy;
+    } else if (steerX === 0 && steerY === 0 && this.pointer) {
       // Mouse: fly toward where the pointer sits in the frame.
       steerX = clamp((this.pointer.x * 0.95 - plane.x * 0.55) * 2.4, -1, 1);
       steerY = clamp(((0.52 - this.pointer.y * 0.42) - plane.y) * 3.2, -1, 1);
@@ -54,6 +72,7 @@ export class Input {
     return {
       steerX,
       steerY,
+      throttle: (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0),
       boost: k.has('shift'),
       brake: k.has('control') || k.has('c'),
       roll: false, // rolls are one-shot, queued by the callback

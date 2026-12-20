@@ -2,7 +2,7 @@
 // (title attract mode, play, pause, game over), fixed-step simulation and
 // the render loop. ?shot=cover|title|night|end stages a screenshot scene.
 import { VIEW, STEP } from './config.js';
-import { World, EVENT_RING, EVENT_PERFECT, EVENT_HIT, EVENT_STAR, EVENT_OVER, EVENT_NEAR } from './world.js';
+import { World, EVENT_RING, EVENT_PERFECT, EVENT_HIT, EVENT_STAR, EVENT_OVER, EVENT_NEAR, EVENT_WIN } from './world.js';
 import { draw, SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSE, SCREEN_OVER } from './render.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -52,7 +52,7 @@ function startRun() {
   screen = SCREEN_PLAY;
   isBest = false;
   sound.start();
-  announce('Flight started. Thread the gold rings.');
+  announce('Takeoff. Rescue six supply pods, then land.');
 }
 
 const input = new Input(canvas, {
@@ -86,6 +86,16 @@ function handleEvents(events) {
   if (events & EVENT_STAR) sound.star();
   if (events & EVENT_NEAR) sound.nearMiss();
   if (events & EVENT_HIT) sound.hit();
+  if (events & EVENT_WIN) {
+    screen = SCREEN_OVER;
+    sound.perfect(9);
+    isBest = world.score > best;
+    if (isBest) {
+      best = world.score;
+      try { localStorage.setItem('aerolith-best', String(Math.floor(best))); } catch { /* ignore */ }
+    }
+    announce(`Mission complete. Score ${Math.floor(world.score)}.`);
+  }
   if (events & EVENT_OVER) {
     screen = SCREEN_OVER;
     sound.gameOver();
